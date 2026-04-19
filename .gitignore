@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+*.egg
+
+# Environments
+.venv/
+venv/
+conda_envs/
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# Logs and outputs
+logs/
+runs/
+results/
+reports/
+output/
+*.log
+train_log.txt
+events.out.tfevents*
+wandb/
+
+# Data and checkpoints
+data/
+checkpoints/
+backbone/pretrained_weights/
+*.pt
+*.pth
+*.ckpt
+
+# Archives
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+
+# OS files
+.DS_Store
+Thumbs.db

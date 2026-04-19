@@ -1,0 +1,94 @@
+# configs/trackingnet/trackingnet_v9.yaml  — v9 FIXED
+#
+# CRASH FIX (step ~16k):
+#   max_delta: 0.0 caused division-by-zero in actor.py bbox_head:
+#     u = bbox_action / max_delta → inf/nan
+#     pre_tanh = atanh(inf) → nan
+#     PPO buffer filled with nan log-probs → crash at update()
+#
+#   Fix: keep max_delta=0.05 (actor uses it as a scale divisor).
+#   The bbox action is still IGNORED in env.step() (b_star = b_hat).
+#   The policy outputs bbox actions but they have zero effect on tracking.
+#
+# RESULT SO FAR (v9, first 15k steps):
+#   Step  5k: AUC=0.7228  Prec=0.5835  mIoU=0.7250  ← +0.035 vs v5!
+#   Step 10k: AUC=0.7230  Prec=0.5862  mIoU=0.7252  ← new best
+#   Step 15k: AUC=0.7227  Prec=0.5807  mIoU=0.7249  ← holding
+#   Crashed at step ~16k due to max_delta=0.0 NaN bug.
+#
+# v9 CORE INSIGHT (confirmed working):
+#   Policy controls TEMPLATE SELECTION only (KEEP/UPDATE/RESET).
+#   Template selection is causally upstream of OSTrack inference.
+#   BBox correction disabled in env.step(): b_star = b_hat.
+#   Reward = IoU(b_hat, gt) — raw OSTrack output only.
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      50
+  fail_threshold: 0.40
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05    # ← FIXED: was 0.0 → caused nan in actor bbox_head
+                          #   bbox action is still ignored in env.step()
+                          #   (b_star = b_hat), but actor needs non-zero scale
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+  unfreeze_backbone_blocks: 0
+
+ppo:
+  clip_eps:       0.10
+  vf_coef:        0.5
+  entropy_coef:   0.015
+  lr_actor:       5.0e-7
+  lr_critic:      1.0e-6
+  max_grad_norm:  0.5
+  n_epochs:       3
+  batch_size:     512
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       16384
+
+reward:
+  alpha:    1.0
+  w_delta:  0.0
+  w_gate:   0.0
+  beta:     0.0
+  gamma:    0.0
+  delta:    0.0
+  normalize: true
+
+training:
+  total_steps:    200000
+  eval_every:     5000
+  eval_n_sequences: 511
+  save_every:     5000
+  log_every:      1000
+  early_stop_enabled:     true
+  early_stop_ma_window:   5
+  early_stop_patience:    20
+  early_stop_min_steps:   60000
+  early_stop_min_delta:   0.0002
+  seed:           42
+
+dataset:
+  train:
+    - name:  'TrackingNet-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  val:
+    - name:  'TrackingNet-test'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+      max_sequences: 511
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/trackingnet/adaptrack_rl_trackingnet_v9'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/trackingnet/adaptrack_rl_trackingnet_v9'
+  use_wandb: false

@@ -1,0 +1,81 @@
+# configs/default.yaml
+# Master configuration file — ALL hyperparameters in one place
+#
+# USAGE:
+#   from training.train import load_config
+#   cfg = load_config('configs/default.yaml')
+
+# ── Environment ────────────────────────────────────────────────────────────
+env:
+  search_size:    255
+  template_size:  128
+  context_ratio:  2.0
+  max_steps:      300
+  fail_threshold: 0.10
+  device:         'cuda'
+
+# ── Model Architecture ─────────────────────────────────────────────────────
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.2       # Max bbox correction magnitude
+  temperature:    1.0       # Template action softmax temperature
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+
+# ── PPO Hyperparameters ────────────────────────────────────────────────────
+ppo:
+  clip_eps:       0.2
+  vf_coef:        0.5
+  entropy_coef:   0.01
+  lr_actor:       3.0e-4
+  lr_critic:      1.0e-3
+  max_grad_norm:  0.5
+  n_epochs:       10
+  batch_size:     256
+  gamma:          0.99
+  gae_lambda:     0.95
+
+# ── Rollout Buffer ─────────────────────────────────────────────────────────
+rollout:
+  capacity:       2048      # Steps before PPO update
+
+# ── Reward Weights ─────────────────────────────────────────────────────────
+reward:
+  alpha:          1.0       # r1: IoU weight
+  beta:           0.3       # r2: Confidence weight
+  gamma:          0.1       # r3: Smoothness weight
+  delta:          0.5       # r4: Template quality weight
+  normalize:      true
+
+# ── Training Schedule ──────────────────────────────────────────────────────
+training:
+  total_steps:    2_000_000
+  eval_every:     10_000
+  save_every:     50_000
+  log_every:      1_000
+  warmup_steps:   5_000
+  seed:           42
+  num_workers:    4
+
+# ── Dataset ────────────────────────────────────────────────────────────────
+dataset:
+  train:
+    - name:  'GOT-10k'
+      path:  'data/got10k'
+    - name:  'LaSOT'
+      path:  'data/laSOT'
+    - name:  'TrackingNet'
+      path:  'data/trackingnet'
+  val:
+    - name:  'GOT-10k-val'
+      path:  'data/got10k'
+
+# ── Logging ────────────────────────────────────────────────────────────────
+logging:
+  log_dir:        'runs/adaptrack_rl'
+  ckpt_dir:       'checkpoints/adaptrack_rl'
+  use_wandb:      false
+  wandb_project:  'AdapTrack-RL'
+  wandb_entity:   'your_username'

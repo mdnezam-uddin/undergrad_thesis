@@ -1,0 +1,110 @@
+# configs/trackingnet/trackingnet_v8.yaml
+#
+# AdapTrack-RL — TrackingNet v8
+# ==============================
+# Resume from: v5/best.pth  (AUC=0.6881 — cleanest weights)
+#
+# HISTORY:
+#   v2: 0.6004  v3: 0.6569  v4: 0.6733  v5: 0.6881
+#   v6: 0.6879 (backbone hurt)
+#   v7: 0.6879 (same ceiling — confirmed reward is the problem)
+#
+# ROOT CAUSE OF 0.688 CEILING (confirmed from reward.py code review):
+#
+#   BUG 1 [CRITICAL]: Per-term normalization (r1..r4 each normalized
+#     independently) → all terms get equal variance → r1 (IoU, SNR=8.8)
+#     treated same as r2 (conf delta, SNR=0.03). r1 loses primacy.
+#
+#   BUG 2 [CRITICAL]: No Δ-IoU term. Policy gets identical reward for
+#     IoU=0.688 and IoU=0.692. Cannot learn fine-grained improvement.
+#
+#   BUG 3 [MAJOR]: r2 confidence delta SNR≈0.03 — pure noise injected
+#     into every PPO update, destabilizing policy gradient.
+#
+#   BUG 4 [MAJOR]: r3 smoothness lambda_size=3.0 penalizes ALL bbox
+#     actions → optimal policy is "output zero actions" (do nothing).
+#     This is exactly why Prec@20px never improved across v5-v7.
+#
+# v8 REWARD FORMULA (reward/reward.py — full rewrite):
+#   r_t = r_abs + r_delta + r_gate
+#   r_abs   = 1.0 × GIoU(b_t, b*_t)              ∈ [0, 1]
+#   r_delta = 3.0 × max(0, iou_t - iou_{t-1})    ∈ [0, 3]  ← NEW
+#   r_gate  = 0.3 × template_quality_gate         ∈ [-0.06, 0.12]
+#   Normalize TOTAL reward only (not per-term)    ← FIXED
+#
+# v8 HYPERPARAMS: back to conservative v5-like values
+#   Rationale: the policy was never broken — the reward was.
+#   No need for aggressive exploration (v7 clip=0.10, entropy=0.012).
+#   Conservative PPO will converge more stably with the fixed reward.
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      50
+  fail_threshold: 0.45
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+  unfreeze_backbone_blocks: 0   # FROZEN
+
+ppo:
+  clip_eps:       0.07          # between v5(0.05) and v7(0.10) — moderate
+  vf_coef:        0.5
+  entropy_coef:   0.008         # moderate exploration
+  lr_actor:       8.0e-7        # conservative — reward is now clean
+  lr_critic:      1.6e-6        # 2x actor lr
+  max_grad_norm:  0.3
+  n_epochs:       2             # keep v7 improvement
+  batch_size:     512           # keep v7 improvement
+  gamma:          0.99
+  gae_lambda:     0.97
+
+rollout:
+  capacity:       16384         # keep v7 improvement
+
+reward:
+  # v8 reward weights (new formula — see reward/reward.py)
+  alpha:    1.0    # r_abs: absolute IoU weight
+  w_delta:  3.0    # r_delta: IoU improvement bonus multiplier  ← NEW
+  w_gate:   0.3    # r_gate: template quality gate weight       ← NEW
+  # Legacy fields — kept at 0 for config compat (ignored by v8)
+  beta:     0.0    # was r2 confidence delta — REMOVED (SNR too low)
+  gamma:    0.0    # was r3 smoothness penalty — REMOVED (teaches do-nothing)
+  delta:    0.0    # absorbed into w_gate
+  normalize: true  # total-only normalization (fixed)
+
+training:
+  total_steps:    150000
+  eval_every:     5000
+  eval_n_sequences: 511
+  save_every:     5000
+  log_every:      1000
+  early_stop_enabled:     true
+  early_stop_ma_window:   5
+  early_stop_patience:    15
+  early_stop_min_steps:   50000
+  early_stop_min_delta:   0.0002
+  seed:           42
+  num_workers:    2
+
+dataset:
+  train:
+    - name:  'TrackingNet-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  val:
+    - name:  'TrackingNet-test'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+      max_sequences: 511
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/trackingnet/adaptrack_rl_trackingnet_v8'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/trackingnet/adaptrack_rl_trackingnet_v8'
+  use_wandb: false

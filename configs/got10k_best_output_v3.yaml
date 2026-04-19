@@ -1,0 +1,86 @@
+# configs/got10k_best_output_v3.yaml
+# Resume from Run D best.pth (AUC=0.7287 @ step 15k)
+# Goal: smooth oscillations, sustain AUC > 0.72, push toward 0.73+
+#
+# Key changes vs v2:
+#   - early_stop_ma_window 3→5  (smoother MA, less trigger-happy)
+#   - early_stop_patience  4→5  (tolerate oscillation dips)
+#   - early_stop_min_delta 0.001→0.0005 (less strict threshold)
+#   - lr_actor 5e-6→3e-6  (even gentler — already in good region)
+#   - lr_critic 1e-4→5e-5  (match actor reduction)
+#   - entropy_coef 0.010→0.008  (slightly less entropy, policy is stable now)
+#   - rollout capacity 4096→3072 (balance diversity vs speed)
+#   - total_steps 120k→80k  (oscillation pattern — no need for more)
+#   - eval_every 5k (keep fine-grained — peak was at 15k last run)
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      250
+  fail_threshold: 0.20
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+
+ppo:
+  clip_eps:       0.10       # keep tight trust region
+  vf_coef:        0.5
+  entropy_coef:   0.008      # was 0.010 — slight reduction, policy is stable
+  lr_actor:       3.0e-6     # was 5e-6 — gentler, we're in a good region
+  lr_critic:      5.0e-5     # was 1e-4 — match actor reduction
+  max_grad_norm:  0.3
+  n_epochs:       2          # keep at 2 — this was the key fix
+  batch_size:     128
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       3072       # was 4096 — balance diversity vs speed
+
+reward:
+  alpha:          1.0
+  beta:           0.1
+  gamma:          0.3
+  delta:          0.05
+  normalize:      true
+
+training:
+  total_steps:    80_000
+  eval_every:     5_000      # keep fine-grained
+  eval_n_sequences: 60
+  save_every:     5_000      # save every eval checkpoint
+  log_every:      1_000
+  warmup_steps:   0          # always 0 when resuming
+  lr_scheduler:   cosine
+  lr_min_factor:  0.10       # was 0.05 — don't decay too aggressively
+  early_stop_enabled:     true
+  early_stop_ma_window:   5  # was 3 — smoother MA over oscillations
+  early_stop_patience:    5  # was 4 — tolerate oscillation dips
+  early_stop_min_steps:   25_000
+  early_stop_min_delta:   0.0005  # was 0.001 — less strict
+  seed:           42
+  num_workers:    2
+
+dataset:
+  train:
+    - name:  'GOT-10k-train'
+      path:  'data/got10k/train'
+  val:
+    - name:  'GOT-10k-val'
+      path:  'data/got10k/val'
+      max_sequences: 180
+
+logging:
+  log_dir:        'runs/stable/adaptrack_rl_got10k_best_output_v3'
+  ckpt_dir:       'checkpoints/stable/adaptrack_rl_got10k_best_output_v3'
+  use_wandb:      false
+  wandb_project:  'AdapTrack-RL'
+  wandb_entity:   'your_username'

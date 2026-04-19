@@ -1,0 +1,92 @@
+# configs/trackingnet/trackingnet_v4.yaml
+#
+# AdapTrack-RL — TrackingNet v4
+# ==============================
+# CRITICAL INSIGHT: v3 peaked at step 5k (AUC=0.6569) then declined
+# → Resume from v3/step_00005000.pth (the best checkpoint ever)
+# → Much lower LR + cosine decay to PRESERVE the strong policy
+# → Lower entropy to EXPLOIT rather than explore
+#
+# Changes vs v3:
+#   [FIX-1]  lr_actor: 8e-6 → 2e-6        → 4x lower, stop overwriting good weights
+#   [FIX-2]  lr_critic: 1.6e-5 → 4e-6     → match 1:2 ratio
+#   [FIX-3]  lr_scheduler: none → cosine   → decay to near-zero by end
+#   [FIX-4]  entropy_coef: 0.020 → 0.008  → exploit good policy, less random
+#   [FIX-5]  clip_eps: 0.12 → 0.08        → smaller policy updates
+#   [FIX-6]  n_epochs: 2 → 1              → less update per batch = gentler
+#   [FIX-7]  total_steps: 150k → 80k      → shorter run, cosine decay handles it
+#   [FIX-8]  early_stop_patience: 12 → 8  → stop faster if declining again
+#   [FIX-9]  early_stop_min_steps: 50k→20k→ allow early stop sooner
+#   [FIX-10] max_steps: 80 → 60           → even shorter episodes, more diversity
+#   [FIX-11] fail_threshold: 0.35 → 0.40  → reset even sooner
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      60           # [FIX-10] shorter episodes
+  fail_threshold: 0.40         # [FIX-11] reset sooner
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+
+ppo:
+  clip_eps:       0.08         # [FIX-5] smaller policy updates
+  vf_coef:        0.5
+  entropy_coef:   0.008        # [FIX-4] exploit the strong policy
+  lr_actor:       2.0e-6       # [FIX-1] 4x lower than v3
+  lr_critic:      4.0e-6       # [FIX-2] 1:2 ratio
+  max_grad_norm:  0.3
+  n_epochs:       1            # [FIX-6] gentler updates
+  batch_size:     128
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       6144
+
+reward:
+  alpha:          1.0
+  beta:           0.05
+  gamma:          0.60
+  delta:          0.05
+  normalize:      true
+
+training:
+  total_steps:    80_000       # [FIX-7] shorter, cosine handles decay
+  eval_every:     5_000
+  eval_n_sequences: 511        # keep full eval
+  save_every:     5_000
+  log_every:      1_000
+  warmup_steps:   0
+  lr_scheduler:   cosine       # [FIX-3] KEY: decay LR smoothly to near-zero
+  early_stop_enabled:     true
+  early_stop_ma_window:   5
+  early_stop_patience:    8    # [FIX-8]
+  early_stop_min_steps:   20_000  # [FIX-9]
+  early_stop_min_delta:   0.0003
+  seed:           42
+  num_workers:    2
+
+dataset:
+  train:
+    - name:  'TrackingNet-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  val:
+    - name:  'TrackingNet-test'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+      max_sequences: 511
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/trackingnet/adaptrack_rl_trackingnet_v4'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/trackingnet/adaptrack_rl_trackingnet_v4'
+  use_wandb:      false
+  wandb_project:  'AdapTrack-RL'
+  wandb_entity:   'your_username'

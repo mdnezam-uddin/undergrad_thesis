@@ -1,0 +1,86 @@
+# configs/got10k_best_output_vfinal.yaml
+# Fresh start incorporating all lessons from Runs A–E.
+#
+# Key design decisions:
+#   - Start from scratch (no resume) — avoid diminishing-return resume chain
+#   - n_epochs=2 confirmed correct — keep
+#   - lr_actor=1e-5: higher than resume runs (fresh init needs more signal)
+#   - lr_critic=3e-5: much lower ratio vs actor (was 80:1, now 3:1)
+#     → fixes critic/actor sync problem causing oscillations
+#   - entropy_coef=0.01: keep — proven to prevent collapse
+#   - rollout capacity=3072: balanced
+#   - NO cosine decay: LR is already conservative, decay caused feat_proj→0
+#   - eval_every=5k: keep fine-grained
+#   - early_stop_ma_window=5, patience=6: tolerate oscillations
+#   - total_steps=60k: all runs peak before 30k, no need for more
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      250
+  fail_threshold: 0.20
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+
+ppo:
+  clip_eps:       0.10       # proven — keep tight
+  vf_coef:        0.5
+  entropy_coef:   0.010      # proven — keep high
+  lr_actor:       1.0e-5     # fresh start needs more signal than resume
+  lr_critic:      3.0e-5     # KEY: ratio actor:critic = 1:3 (was 1:80!)
+  max_grad_norm:  0.3
+  n_epochs:       2          # proven — keep
+  batch_size:     128        # proven — keep
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       3072
+
+reward:
+  alpha:          1.0
+  beta:           0.1
+  gamma:          0.3
+  delta:          0.05
+  normalize:      true
+
+training:
+  total_steps:    60_000     # all peaks occur before 30k — 60k is enough
+  eval_every:     5_000
+  eval_n_sequences: 60
+  save_every:     5_000
+  log_every:      1_000
+  warmup_steps:   5_000      # small warmup for fresh start only
+  lr_scheduler:   none       # no decay — avoid feat_proj going to ~0
+  early_stop_enabled:     true
+  early_stop_ma_window:   5
+  early_stop_patience:    6  # tolerate full oscillation cycle
+  early_stop_min_steps:   25_000
+  early_stop_min_delta:   0.0005
+  seed:           42
+  num_workers:    2
+
+dataset:
+  train:
+    - name:  'GOT-10k-train'
+      path:  'data/got10k/train'
+  val:
+    - name:  'GOT-10k-val'
+      path:  'data/got10k/val'
+      max_sequences: 180
+
+logging:
+  log_dir:        'runs/stable/adaptrack_rl_got10k_best_output_vfinal'
+  ckpt_dir:       'checkpoints/stable/adaptrack_rl_got10k_best_output_vfinal'
+  use_wandb:      false
+  wandb_project:  'AdapTrack-RL'
+  wandb_entity:   'your_username'

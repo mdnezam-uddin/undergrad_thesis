@@ -1,0 +1,93 @@
+# configs/trackingnet/trackingnet_v5.yaml
+#
+# AdapTrack-RL — TrackingNet v5
+# ==============================
+# Resume from: v4/step_00020000.pth  (AUC=0.6733, best ever)
+#
+# v4 diagnosis:
+#   - Policy is STABLE (std=0.00193) but PLATEAUED in 0.667-0.673 band
+#   - Trend slope nearly flat (-0.034/1k) — not declining, just stuck
+#   - Prec@20px declining → center head needs finer tuning
+#   - Need ultra-low LR to escape plateau without destroying policy
+#
+# Changes vs v4:
+#   [FIX-1]  lr_actor: 2e-6 → 5e-7       → 4x lower, micro-adjustments only
+#   [FIX-2]  lr_critic: 4e-6 → 1e-6      → match ratio
+#   [FIX-3]  entropy_coef: 0.008 → 0.005 → less noise, more exploitation
+#   [FIX-4]  clip_eps: 0.08 → 0.05       → very conservative policy steps
+#   [FIX-5]  total_steps: 80k → 100k     → more budget at ultra-low LR
+#   [FIX-6]  early_stop_patience: 8 → 10 → more patience at low LR
+#   [FIX-7]  early_stop_min_steps: 20k→30k
+#   [FIX-8]  max_steps: 60 → 50          → even more episode diversity
+#   [FIX-9]  fail_threshold: 0.40 → 0.45 → reset even sooner
+#   [FIX-10] batch_size: 128 → 256       → more stable gradient estimates
+#   [FIX-11] gae_lambda: 0.95 → 0.97     → longer horizon credit assignment
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      50           # [FIX-8] shorter episodes, more diversity
+  fail_threshold: 0.45         # [FIX-9] reset aggressively
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+
+ppo:
+  clip_eps:       0.05         # [FIX-4] very conservative updates
+  vf_coef:        0.5
+  entropy_coef:   0.005        # [FIX-3] exploit the strong policy
+  lr_actor:       5.0e-7       # [FIX-1] ultra-low: micro-adjustments
+  lr_critic:      1.0e-6       # [FIX-2]
+  max_grad_norm:  0.3
+  n_epochs:       1
+  batch_size:     256          # [FIX-10] larger batch = stable gradients
+  gamma:          0.99
+  gae_lambda:     0.97         # [FIX-11] longer horizon
+
+rollout:
+  capacity:       8192         # larger buffer for 50-step episodes
+
+reward:
+  alpha:          1.0
+  beta:           0.05
+  gamma:          0.60
+  delta:          0.05
+  normalize:      true
+
+training:
+  total_steps:    100_000      # [FIX-5]
+  eval_every:     5_000
+  eval_n_sequences: 511
+  save_every:     5_000
+  log_every:      1_000
+  warmup_steps:   0
+  lr_scheduler:   cosine       # keep cosine
+  early_stop_enabled:     true
+  early_stop_ma_window:   5
+  early_stop_patience:    10   # [FIX-6]
+  early_stop_min_steps:   30_000  # [FIX-7]
+  early_stop_min_delta:   0.0002
+  seed:           42
+  num_workers:    2
+
+dataset:
+  train:
+    - name:  'TrackingNet-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  val:
+    - name:  'TrackingNet-test'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+      max_sequences: 511
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/trackingnet/adaptrack_rl_trackingnet_v5'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/trackingnet/adaptrack_rl_trackingnet_v5'
+  use_wandb: false

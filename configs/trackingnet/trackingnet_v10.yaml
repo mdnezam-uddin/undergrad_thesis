@@ -1,0 +1,112 @@
+# configs/trackingnet/trackingnet_v10.yaml
+#
+# AdapTrack-RL — TrackingNet v10
+# ================================
+# Resume from: v9/best.pth  (AUC=0.7253 @ step 135k)
+#
+# HISTORY:
+#   v2: 0.6004  v3: 0.6569  v4: 0.6733  v5: 0.6881
+#   v6: 0.6879  v7: 0.6879  v8: 0.6798 (reward hacking)
+#   v9: 0.7253 ★ (template-only policy, +5.4% vs v5)
+#
+# v10 STRATEGY: Option A — extended training from v9 best
+#   v9 converged cleanly at step ~135k (early stop 3/20 at 200k).
+#   Policy is NOT stuck — it simply needs finer gradient steps
+#   to escape the local optimum around AUC=0.7250.
+#
+# CHANGES vs v9:
+#   [1] lr_actor  : 5.0e-7 → 2.0e-7  (÷2.5)
+#       lr_critic : 1.0e-6 → 4.0e-7  (÷2.5)
+#       Rationale: converged policy needs smaller steps to improve
+#       without destabilising the learned template strategy.
+#
+#   [2] total_steps : 200k → 300k  (+100k budget)
+#       Rationale: v9 used all 200k steps and was still healthy
+#       (early stop only 3/20). More steps = more opportunity.
+#
+#   [3] early_stop_min_steps : 60k → 100k
+#       Rationale: lower LR means slower initial response —
+#       need more steps before early stop can trigger.
+#
+#   [4] early_stop_patience : 20 → 25
+#       Rationale: finer LR = slower improvement = need more patience.
+#
+#   [5] entropy_coef : 0.015 → 0.010
+#       Rationale: policy has learned a good strategy; reduce
+#       random exploration to let it refine rather than explore.
+#
+#   [6] clip_eps : 0.10 → 0.08
+#       Rationale: tighter PPO trust region — prevents large
+#       policy updates that could undo v9's learned behaviour.
+#
+# EVERYTHING ELSE: identical to v9 (architecture, reward, env).
+# No changes to reward.py or env.py needed.
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      50
+  fail_threshold: 0.40
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05        # kept non-zero (actor uses as scale divisor)
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+  unfreeze_backbone_blocks: 0
+
+ppo:
+  clip_eps:       0.08        # ↓ from 0.10 — tighter trust region
+  vf_coef:        0.5
+  entropy_coef:   0.010       # ↓ from 0.015 — less random exploration
+  lr_actor:       2.0e-7      # ↓ from 5.0e-7 — finer steps
+  lr_critic:      4.0e-7      # ↓ from 1.0e-6 — finer steps
+  max_grad_norm:  0.5
+  n_epochs:       3
+  batch_size:     512
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       16384
+
+reward:
+  alpha:    1.0
+  w_delta:  0.0
+  w_gate:   0.0
+  beta:     0.0
+  gamma:    0.0
+  delta:    0.0
+  normalize: true
+
+training:
+  total_steps:          300000    # ↑ from 200k — +100k budget
+  eval_every:           5000
+  eval_n_sequences:     511
+  save_every:           5000
+  log_every:            1000
+  early_stop_enabled:   true
+  early_stop_ma_window: 5
+  early_stop_patience:  25        # ↑ from 20 — more patient
+  early_stop_min_steps: 100000    # ↑ from 60k — lower LR needs more warmup
+  early_stop_min_delta: 0.0002
+  seed:                 42
+
+dataset:
+  train:
+    - name:  'TrackingNet-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  val:
+    - name:  'TrackingNet-test'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+      max_sequences: 511
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/trackingnet/adaptrack_rl_trackingnet_v10'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/trackingnet/adaptrack_rl_trackingnet_v10'
+  use_wandb: false

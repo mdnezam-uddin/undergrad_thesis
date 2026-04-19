@@ -1,0 +1,74 @@
+# configs/trackingnet/trackingnet_v6.yaml
+# AdapTrack-RL — TrackingNet v6
+# Resume from: v5/best.pth  (AUC=0.6881)
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      50
+  fail_threshold: 0.45
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+  unfreeze_backbone_blocks: 2   # unfreeze ViT blocks 10 and 11
+
+ppo:
+  clip_eps:       0.06
+  vf_coef:        0.5
+  entropy_coef:   0.006
+  lr_actor:       1.0e-6
+  lr_critic:      2.0e-6
+  lr_backbone:    5.0e-8        # very gentle backbone LR
+  max_grad_norm:  0.3
+  n_epochs:       1
+  batch_size:     256
+  gamma:          0.99
+  gae_lambda:     0.97
+
+rollout:
+  capacity:       8192
+
+reward:
+  alpha:          1.0
+  beta:           0.05
+  gamma:          0.60
+  delta:          0.05
+  normalize:      true
+
+training:
+  total_steps:    100000
+  eval_every:     5000
+  eval_n_sequences: 511
+  save_every:     5000
+  log_every:      1000
+  warmup_steps:   2000
+  lr_scheduler:   cosine
+  early_stop_enabled:     true
+  early_stop_ma_window:   5
+  early_stop_patience:    12
+  early_stop_min_steps:   40000
+  early_stop_min_delta:   0.0002
+  seed:           42
+  num_workers:    2
+
+dataset:
+  train:
+    - name:  'TrackingNet-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  val:
+    - name:  'TrackingNet-test'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+      max_sequences: 511
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/trackingnet/adaptrack_rl_trackingnet_v6'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/trackingnet/adaptrack_rl_trackingnet_v6'
+  use_wandb: false

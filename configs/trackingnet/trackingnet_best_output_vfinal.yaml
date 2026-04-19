@@ -1,0 +1,94 @@
+# configs/trackingnet/trackingnet_best_output_vfinal.yaml
+#
+# AdapTrack-RL — TrackingNet Training Config
+# ============================================
+# Based on got10k_best_output_vfinal.yaml with TrackingNet-specific tuning:
+#
+# Key differences from GOT-10k config:
+#   - lr_actor: 1e-5 → 5e-6   (resuming from GOT-10k best, needs less signal)
+#   - lr_critic: 3e-5 → 1e-5  (keep 1:2 ratio, stable)
+#   - max_steps: 250 → 300     (TN sequences are longer, ~500 frames avg)
+#   - fail_threshold: 0.20 → 0.15  (TN has harder scenes, be more tolerant)
+#   - total_steps: 60k → 60k   (keep same — TN has 30k sequences, plenty)
+#   - eval_every: 5k → 5k      (keep fine-grained monitoring)
+#   - eval_n_sequences: 60 → 60 (TN TEST has 511 seqs, 60 is fast+stable)
+#   - early_stop_min_steps: 25k → 20k (TN converges faster from warm start)
+#   - rollout capacity: 3072 → 3072 (keep — balanced for long TN episodes)
+#   - dataset paths → TrackingNet TRAIN chunks + TEST split
+#   - reward.alpha: 1.0 → 1.0  (keep IoU as primary signal)
+#   - reward.gamma: 0.3 → 0.4  (slightly higher delta reward — TN is harder)
+#   - NO warmup_steps — resuming from GOT-10k, already warm
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      300          # TN sequences avg ~500 frames — allow longer episodes
+  fail_threshold: 0.15         # TN harder scenes — slightly more tolerant
+  device:         'cuda'
+
+model:
+  state_dim:      516          # unchanged — same RL state vector s_t ∈ ℝ^516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05         # keep — proven stable on GOT-10k
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+
+ppo:
+  clip_eps:       0.10         # keep tight — proven stable
+  vf_coef:        0.5
+  entropy_coef:   0.010        # keep — prevents collapse
+  lr_actor:       5.0e-6       # lower than GOT-10k fresh start — we are resuming
+  lr_critic:      1.0e-5       # ratio actor:critic = 1:2 (stable)
+  max_grad_norm:  0.3          # keep
+  n_epochs:       2            # proven — keep
+  batch_size:     128          # proven — keep
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       3072         # keep — balanced for TN episode lengths
+
+reward:
+  alpha:          1.0          # IoU weight — primary signal
+  beta:           0.1          # confidence weight
+  gamma:          0.4          # delta reward — slightly higher for TN difficulty
+  delta:          0.05         # template penalty weight
+  normalize:      true
+
+training:
+  total_steps:    60_000
+  eval_every:     5_000
+  eval_n_sequences: 60         # TN TEST has 511 seqs — 60 gives stable estimate
+  save_every:     5_000
+  log_every:      1_000
+  warmup_steps:   0            # no warmup — resuming from GOT-10k warm weights
+  lr_scheduler:   none         # no decay — avoid feat_proj going to ~0
+  early_stop_enabled:     true
+  early_stop_ma_window:   5
+  early_stop_patience:    6    # tolerate full oscillation cycle
+  early_stop_min_steps:   20_000   # TN converges faster from warm GOT-10k start
+  early_stop_min_delta:   0.0005
+  seed:           42
+  num_workers:    2
+  eval_split:     test         # evaluate on TN TEST split
+
+dataset:
+  train:
+    - name:  'TrackingNet-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+                               # TrackingNetDataset auto-discovers TRAIN_0..TRAIN_11
+  val:
+    - name:  'TrackingNet-test'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+                               # TrackingNetDataset uses TEST/ subfolder when split='test'
+      max_sequences: 200       # cap for fast eval — TN TEST has 511 total
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/trackingnet/adaptrack_rl_trackingnet_best_output_vfinal'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/trackingnet/adaptrack_rl_trackingnet_best_output_vfinal'
+  use_wandb:      false
+  wandb_project:  'AdapTrack-RL'
+  wandb_entity:   'your_username'

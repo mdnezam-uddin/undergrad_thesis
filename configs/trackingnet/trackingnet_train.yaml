@@ -1,0 +1,36 @@
+# TrackingNet training config (trackingnet pipeline only)
+
+MODEL:
+  HIDDEN_DIM: 256
+  MAX_DELTA_PIXELS: 14.0
+
+TRAIN:
+  LR: 1.0e-4
+  WEIGHT_DECAY: 1.0e-5
+  SAVE_EVERY: 5000
+  LOG_EVERY: 500
+
+DATA:
+  TRACKINGNET_DIR: '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  TRAIN_FRACTION: null
+
+RL:
+  TOTAL_STEPS: 60000
+  EVAL_EVERY: 5000
+  GAMMA: 0.99
+  CLIP_EPSILON: 0.10
+  MAX_GRAD_NORM: 0.5
+  VALUE_LOSS_COEF: 0.5
+  ENTROPY_COEF: 0.01
+  MAX_EPISODE_LENGTH: 200
+
+REWARD:
+  DELTA_WEIGHT: 0.30
+  FAILURE_PENALTY: 0.50
+  SCALE_WEIGHT: 0.10
+  IOU_THRESHOLD_FAIL: 0.10
+
+TEST:
+  TRACKINGNET_TEST_DIR: '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  SPLIT: 'test'
+  MAX_SEQS: 200

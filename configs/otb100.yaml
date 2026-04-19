@@ -1,0 +1,71 @@
+# configs/otb100.yaml
+# OTB100-only training config for AdapTrack-RL.
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      250
+  fail_threshold: 0.20
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+
+ppo:
+  clip_eps:       0.2
+  vf_coef:        0.5
+  entropy_coef:   0.0015
+  lr_actor:       5.0e-5
+  lr_critic:      8.0e-4
+  max_grad_norm:  0.5
+  n_epochs:       8
+  batch_size:     256
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       2048
+
+reward:
+  alpha:          1.0
+  beta:           0.1
+  gamma:          0.3
+  delta:          0.05
+  normalize:      true
+
+training:
+  total_steps:    200_000
+  eval_every:     20_000
+  eval_n_sequences: 60
+  save_every:     50_000
+  log_every:      1_000
+  warmup_steps:   10_000
+  early_stop_enabled: true
+  early_stop_ma_window: 3
+  early_stop_patience: 4
+  early_stop_min_steps: 100_000
+  early_stop_min_delta: 0.003
+  seed:           42
+  num_workers:    4
+
+dataset:
+  train:
+    - name:  'OTB100'
+      path:  'data/OTB100'
+  val:
+    - name:  'OTB100-val'
+      path:  'data/OTB100'
+
+logging:
+  log_dir:        'runs/adaptrack_rl_otb100'
+  ckpt_dir:       'checkpoints/adaptrack_rl_otb100'
+  use_wandb:      false
+  wandb_project:  'AdapTrack-RL'
+  wandb_entity:   'your_username'

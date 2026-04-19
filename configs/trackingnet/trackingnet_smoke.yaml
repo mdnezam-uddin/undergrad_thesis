@@ -1,0 +1,36 @@
+# Quick smoke-test config for trackingnet trainer
+
+MODEL:
+  HIDDEN_DIM: 128
+  MAX_DELTA_PIXELS: 12.0
+
+TRAIN:
+  LR: 5.0e-4
+  WEIGHT_DECAY: 1.0e-5
+  SAVE_EVERY: 100
+  LOG_EVERY: 20
+
+DATA:
+  TRACKINGNET_DIR: '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  TRAIN_FRACTION: 0.002
+
+RL:
+  TOTAL_STEPS: 120
+  EVAL_EVERY: 0
+  GAMMA: 0.99
+  CLIP_EPSILON: 0.20
+  MAX_GRAD_NORM: 0.5
+  VALUE_LOSS_COEF: 0.5
+  ENTROPY_COEF: 0.01
+  MAX_EPISODE_LENGTH: 40
+
+REWARD:
+  DELTA_WEIGHT: 0.30
+  FAILURE_PENALTY: 0.50
+  SCALE_WEIGHT: 0.10
+  IOU_THRESHOLD_FAIL: 0.10
+
+TEST:
+  TRACKINGNET_TEST_DIR: '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  SPLIT: 'test'
+  MAX_SEQS: 10

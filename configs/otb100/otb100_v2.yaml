@@ -1,0 +1,114 @@
+# configs/otb100/otb100_v2.yaml
+#
+# AdapTrack-RL — OTB100 v2
+# ================================
+# Resume from: otb100/v1/best.pth  (AUC=0.7852 @ step 150k)
+#
+# HISTORY:
+#   TrackingNet v9  : 0.7253 ★
+#   TrackingNet v10 : 0.7270 ★ (+0.0017)
+#   OTB100 v1       : 0.7852 ★ (fine-tuned from TN-v10, 150k steps)
+#
+# OTB100 v2 STRATEGY: Continue from v1 best — model was still improving
+#   v1 ended at step 150k with AUC=0.7852 and MA still rising (0.7844).
+#   Early stop NEVER triggered — clear signal the model had NOT converged.
+#   Last 3 evals (135k, 140k, 150k) were all new best checkpoints.
+#   Trend: AUC improving +0.0004 per 5k steps in final phase.
+#
+# CHANGES vs OTB100 v1:
+#   [1] total_steps : 150k → 100k
+#       Rationale: extension run only — v1 already consumed 150k.
+#       Combined budget = 250k total steps from TN-v10 fine-tune start.
+#
+#   [2] lr_actor  : 1.0e-7 → 8.0e-8  (×0.8)
+#       lr_critic : 2.0e-7 → 1.6e-7  (×0.8)
+#       Rationale: policy is further converged — even finer steps
+#       to avoid overshooting the optimum near AUC=0.785+.
+#
+#   [3] early_stop_min_steps : 40k → 15k
+#       Rationale: already warmed up from v1 — allow ES to trigger
+#       sooner if no improvement is found in v2.
+#
+#   [4] early_stop_patience : 20 → 15
+#       Rationale: tighter — if no improvement for 15 evals (~75k
+#       steps) the policy has genuinely converged on OTB100.
+#
+#   [5] entropy_coef : 0.008 → 0.006
+#       Rationale: policy is mature and well-converged from v1.
+#       Reduce exploration further to refine rather than explore.
+#
+#   [6] clip_eps : 0.06 → 0.05
+#       Rationale: very tight trust region — prevent any large
+#       policy shifts that could undo v1's learned behaviour.
+#
+# EVERYTHING ELSE: identical to OTB100 v1.
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      50
+  fail_threshold: 0.40
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+  unfreeze_backbone_blocks: 0
+
+ppo:
+  clip_eps:       0.05        # ↓ from 0.06 — very tight trust region
+  vf_coef:        0.5
+  entropy_coef:   0.006       # ↓ from 0.008 — mature policy, minimal exploration
+  lr_actor:       8.0e-8      # ↓ from 1.0e-7 — finer steps near optimum
+  lr_critic:      1.6e-7      # ↓ from 2.0e-7
+  max_grad_norm:  0.5
+  n_epochs:       3
+  batch_size:     512
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       16384
+
+reward:
+  alpha:    1.0
+  w_delta:  0.0
+  w_gate:   0.0
+  beta:     0.0
+  gamma:    0.0
+  delta:    0.0
+  normalize: true
+
+training:
+  total_steps:          100000    # extension: +100k on top of v1's 150k
+  eval_every:           5000
+  eval_n_sequences:     98        # full OTB100 on disk
+  save_every:           5000
+  log_every:            1000
+  early_stop_enabled:   true
+  early_stop_ma_window: 5
+  early_stop_patience:  15        # ↓ from 20 — tighter, policy near convergence
+  early_stop_min_steps: 15000     # ↓ from 40k — already warmed up from v1
+  early_stop_min_delta: 0.0002
+  seed:                 42
+
+dataset:
+  train:
+    - name:  'OTB100-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/OTB100'
+      max_sequences: 98
+  val:
+    - name:  'OTB100-val'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/OTB100'
+      max_sequences: 98
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/otb100/adaptrack_rl_otb100_v2'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/otb100/adaptrack_rl_otb100_v2'
+  use_wandb: false

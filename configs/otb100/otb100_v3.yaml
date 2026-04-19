@@ -1,0 +1,88 @@
+# configs/otb100/otb100_v3.yaml
+#
+# AdapTrack-RL — OTB100 v3
+# ================================
+# Resume from: otb100/v2/best.pth  (AUC=0.7899 @ step 65k local)
+#
+# STRATEGY: "Warm restart" — brief entropy boost to escape plateau,
+#   then cool down. v2 MA-5 was declining at end (-0.0008 over last
+#   5 evals). Policy is stuck in local optimum, not just converged.
+#
+# CHANGES vs v2:
+#   [1] total_steps       : 100k → 75k  (shorter, ES will trigger)
+#   [2] entropy_coef      : 0.006 → 0.010  (↑ explore to escape plateau)
+#   [3] clip_eps          : 0.05  → 0.06   (↑ slightly larger updates)
+#   [4] lr_actor          : 8e-8  → 1e-7   (↑ back to v1 level)
+#   [5] lr_critic         : 1.6e-7→ 2e-7   (↑ back to v1 level)
+#   [6] early_stop_patience: 15   → 12     (tighter — stop if no gain)
+#   [7] early_stop_min_steps: 15k → 10k
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      50
+  fail_threshold: 0.40
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+  unfreeze_backbone_blocks: 0
+
+ppo:
+  clip_eps:       0.06        # ↑ from 0.05 — allow slightly larger updates
+  vf_coef:        0.5
+  entropy_coef:   0.010       # ↑ from 0.006 — boost exploration to escape plateau
+  lr_actor:       1.0e-7      # ↑ from 8e-8 — back to v1 level
+  lr_critic:      2.0e-7      # ↑ from 1.6e-7
+  max_grad_norm:  0.5
+  n_epochs:       3
+  batch_size:     512
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       16384
+
+reward:
+  alpha:    1.0
+  w_delta:  0.0
+  w_gate:   0.0
+  beta:     0.0
+  gamma:    0.0
+  delta:    0.0
+  normalize: true
+
+training:
+  total_steps:          75000     # shorter — ES will likely trigger
+  eval_every:           5000
+  eval_n_sequences:     98
+  save_every:           5000
+  log_every:            1000
+  early_stop_enabled:   true
+  early_stop_ma_window: 5
+  early_stop_patience:  12        # ↓ tighter
+  early_stop_min_steps: 10000     # ↓ already warmed up
+  early_stop_min_delta: 0.0002
+  seed:                 42
+
+dataset:
+  train:
+    - name:  'OTB100-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/OTB100'
+      max_sequences: 98
+  val:
+    - name:  'OTB100-val'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/OTB100'
+      max_sequences: 98
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/otb100/adaptrack_rl_otb100_v3'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/otb100/adaptrack_rl_otb100_v3'
+  use_wandb: false

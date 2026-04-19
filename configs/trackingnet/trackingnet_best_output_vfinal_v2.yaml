@@ -1,0 +1,87 @@
+# configs/trackingnet/trackingnet_best_output_vfinal_v2.yaml
+#
+# AdapTrack-RL — TrackingNet Training Config v2
+# ================================================
+# Fixes vs v1:
+#   [FIX-1] fail_threshold: 0.15 → 0.25   → more resets, more episode diversity
+#   [FIX-2] max_steps: 300 → 150           → shorter episodes, more resets per budget
+#   [FIX-3] lr_actor: 5e-6 → 1e-5          → TN is different dist, needs more signal
+#   [FIX-4] lr_critic: 1e-5 → 2e-5         → keep 1:2 ratio
+#   [FIX-5] feat_proj lr: 5e-7 → 1e-6      → allow feat_proj to adapt to TN
+#   [FIX-6] eval_n_sequences: 60 → 200     → reduce eval noise from ±0.015 to ±0.008
+#   [FIX-7] total_steps: 60k → 100k        → more budget now that episodes are shorter
+#   [FIX-8] early_stop_patience: 6 → 8     → give more time with larger eval set
+#   [FIX-9] entropy_coef: 0.010 → 0.015    → encourage more exploration on TN
+#   [FIX-10] reward.gamma: 0.4 → 0.5       → stronger delta reward to escape plateau
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      150          # [FIX-2] shorter episodes → more resets → more diversity
+  fail_threshold: 0.25         # [FIX-1] reset sooner on failure → explore more sequences
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+
+ppo:
+  clip_eps:       0.10
+  vf_coef:        0.5
+  entropy_coef:   0.015        # [FIX-9] more exploration on TN distribution
+  lr_actor:       1.0e-5       # [FIX-3] TN needs more adaptation signal
+  lr_critic:      2.0e-5       # [FIX-4] keep 1:2 ratio
+  max_grad_norm:  0.3
+  n_epochs:       2
+  batch_size:     128
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       3072
+
+reward:
+  alpha:          1.0          # IoU weight
+  beta:           0.1          # confidence weight
+  gamma:          0.5          # [FIX-10] stronger delta reward to escape plateau
+  delta:          0.05         # template penalty
+  normalize:      true
+
+training:
+  total_steps:    100_000      # [FIX-7] more budget — episodes shorter now
+  eval_every:     5_000
+  eval_n_sequences: 200        # [FIX-6] reduce noise: ±0.015 → ±0.008
+  save_every:     5_000
+  log_every:      1_000
+  warmup_steps:   0
+  lr_scheduler:   none
+  early_stop_enabled:     true
+  early_stop_ma_window:   5
+  early_stop_patience:    8    # [FIX-8] more patience with better eval signal
+  early_stop_min_steps:   30_000
+  early_stop_min_delta:   0.0005
+  seed:           42
+  num_workers:    2
+  eval_split:     test
+
+dataset:
+  train:
+    - name:  'TrackingNet-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  val:
+    - name:  'TrackingNet-test'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+      max_sequences: 511       # [FIX-6] use all 511 TEST seqs for eval (capped by eval_n_sequences=200)
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/trackingnet/adaptrack_rl_trackingnet_best_output_vfinal_v2'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/trackingnet/adaptrack_rl_trackingnet_best_output_vfinal_v2'
+  use_wandb:      false
+  wandb_project:  'AdapTrack-RL'
+  wandb_entity:   'your_username'

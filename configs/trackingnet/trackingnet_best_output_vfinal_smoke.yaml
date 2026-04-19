@@ -1,0 +1,66 @@
+# Smoke version of trackingnet_best_output_vfinal.yaml
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      40
+  fail_threshold: 0.20
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     128
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+
+ppo:
+  clip_eps:       0.20
+  vf_coef:        0.5
+  entropy_coef:   0.010
+  lr_actor:       5.0e-4
+  lr_critic:      1.0e-3
+  max_grad_norm:  0.5
+  n_epochs:       2
+  batch_size:     64
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       512
+
+reward:
+  alpha:          1.0
+  beta:           0.1
+  gamma:          0.3
+  delta:          0.05
+  normalize:      true
+
+training:
+  total_steps:    120
+  eval_every:     0
+  eval_n_sequences: 10
+  save_every:     100
+  log_every:      20
+  seed:           42
+  eval_split:     test
+  train_fraction: 0.002
+
+dataset:
+  train:
+    - name:  'TrackingNet-train'
+      path:  'data/trackingnet'
+  val:
+    - name:  'TrackingNet-test'
+      path:  'data/trackingnet/TEST'
+      max_sequences: 10
+
+logging:
+  log_dir:        '/stu_data2/Aziz/AdapTrack-RL/runs/trackingnet/adaptrack_rl_trackingnet_best_output_vfinal_smoke'
+  ckpt_dir:       '/stu_data2/Aziz/AdapTrack-RL/checkpoints/trackingnet/adaptrack_rl_trackingnet_best_output_vfinal_smoke'
+  use_wandb:      false
+  wandb_project:  'AdapTrack-RL'
+  wandb_entity:   'your_username'

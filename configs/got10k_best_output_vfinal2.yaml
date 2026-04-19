@@ -1,0 +1,84 @@
+# configs/got10k_best_output_vfinal2.yaml
+# Resume from Run F best.pth (AUC=0.7368 @ step 25k)
+# Goal: stabilize around 0.73+, reduce spike-crash amplitude
+#
+# Key changes vs vfinal:
+#   - lr_actor 1e-5 → 4e-6   (reduce overshoot)
+#   - lr_critic 3e-5 → 8e-6  (keep 1:2 ratio)
+#   - clip_eps 0.10 → 0.08   (tighter trust region)
+#   - batch_size 128 → 192   (larger batches = smoother gradient)
+#   - rollout capacity 3072 → 4096 (more diverse, less off-policy risk)
+#   - warmup_steps = 0       (resuming — no warmup)
+#   - total_steps = 50k      (peaks come early, no need for more)
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      250
+  fail_threshold: 0.20
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+
+ppo:
+  clip_eps:       0.08       # was 0.10 — tighter, reduce overshoot
+  vf_coef:        0.5
+  entropy_coef:   0.010      # keep — proven effective
+  lr_actor:       4.0e-6     # was 1e-5 — reduce spike amplitude
+  lr_critic:      8.0e-6     # was 3e-5 — keep ~1:2 ratio with actor
+  max_grad_norm:  0.3
+  n_epochs:       2
+  batch_size:     192        # was 128 — smoother gradient estimates
+  gamma:          0.99
+  gae_lambda:     0.95
+
+rollout:
+  capacity:       4096       # was 3072 — more diverse experience
+
+reward:
+  alpha:          1.0
+  beta:           0.1
+  gamma:          0.3
+  delta:          0.05
+  normalize:      true
+
+training:
+  total_steps:    50_000
+  eval_every:     5_000
+  eval_n_sequences: 60
+  save_every:     5_000
+  log_every:      1_000
+  warmup_steps:   0          # resuming — no warmup
+  lr_scheduler:   none
+  early_stop_enabled:     true
+  early_stop_ma_window:   5
+  early_stop_patience:    5
+  early_stop_min_steps:   20_000
+  early_stop_min_delta:   0.0005
+  seed:           42
+  num_workers:    2
+
+dataset:
+  train:
+    - name:  'GOT-10k-train'
+      path:  'data/got10k/train'
+  val:
+    - name:  'GOT-10k-val'
+      path:  'data/got10k/val'
+      max_sequences: 180
+
+logging:
+  log_dir:        'runs/stable/adaptrack_rl_got10k_best_output_vfinal2'
+  ckpt_dir:       'checkpoints/stable/adaptrack_rl_got10k_best_output_vfinal2'
+  use_wandb:      false
+  wandb_project:  'AdapTrack-RL'
+  wandb_entity:   'your_username'
+

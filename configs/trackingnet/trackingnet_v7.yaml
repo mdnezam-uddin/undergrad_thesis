@@ -1,0 +1,109 @@
+# configs/trackingnet/trackingnet_v7.yaml
+#
+# AdapTrack-RL — TrackingNet v7
+# ==============================
+# Resume from: v5/best.pth  (AUC=0.6881, step 45k)
+#
+# PROGRESS SO FAR:
+#   v2: 0.6004  v3: 0.6569  v4: 0.6733  v5: 0.6881  v6: 0.6879 (backbone hurt)
+#
+# v6 POST-MORTEM:
+#   - Backbone fine-tuning DEGRADED performance (0.6881 → 0.6822)
+#   - Best result at step 5k = v5 weights unchanged → backbone was already optimal
+#   - Prec@20px dropped 0.3236 → 0.3040 → RL noise corrupted backbone features
+#   - Plateau at 0.688 is NOT a feature problem — it's a policy capacity problem
+#
+# v7 HYPOTHESIS:
+#   The policy is stuck because:
+#     (1) clip_eps=0.05 was too tight → policy couldn't move
+#     (2) entropy_coef=0.005 was too low → policy collapsed to near-deterministic
+#     (3) batch_size=256 + n_epochs=1 → high gradient variance, slow learning
+#     (4) rollout_capacity=8192 → not enough diverse experience per update
+#
+# v7 CHANGES vs v5 (backbone fully frozen, same as v2-v5):
+#   [C1] clip_eps:        0.05  → 0.10    2x more room for policy to move
+#   [C2] entropy_coef:    0.005 → 0.012   more exploration to escape plateau
+#   [C3] lr_actor:        5e-7  → 1.5e-6  3x higher (v5 was near-zero effective LR)
+#   [C4] lr_critic:       1e-6  → 3e-6    maintain 2x ratio
+#   [C5] batch_size:      256   → 512     lower gradient variance
+#   [C6] n_epochs:        1     → 2       more use of each rollout
+#   [C7] rollout_capacity:8192  → 16384   2x more diverse experience per update
+#   [C8] max_grad_norm:   0.3   → 0.5     allow slightly larger updates
+#   [C9] early_stop_patience: 10 → 15     more patience for slower convergence
+#   [C10] early_stop_min_steps: 30k → 50k policy needs time to re-explore
+#   [C11] total_steps: 100k → 150k        more budget for slower exploration
+#
+# Expected startup log (verify):
+#   [Trainer-TN] OSTrack loaded: OSTrack_ep0100.pth.tar
+#   [Trainer-TN] feat_proj registered (lr=1.50e-07)
+#   [Trainer-TN] Resumed from: .../v5/best.pth
+#   [Trainer-TN] feat_proj loaded from perception ckpt
+#   NO backbone unfreeze line (correct — frozen)
+
+env:
+  search_size:    384
+  template_size:  192
+  context_ratio:  2.0
+  max_steps:      50
+  fail_threshold: 0.45
+  device:         'cuda'
+
+model:
+  state_dim:      516
+  feat_dim:       512
+  hidden_dim:     256
+  num_heads:      8
+  max_delta:      0.05
+  temperature:    1.0
+  ostrack_ckpt:   'backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar'
+  unfreeze_backbone_blocks: 0   # FROZEN — backbone fine-tuning hurt in v6
+
+ppo:
+  clip_eps:       0.10          # [C1] vs v5: 0.05 — 2x more room to move
+  vf_coef:        0.5
+  entropy_coef:   0.012         # [C2] vs v5: 0.005 — more exploration
+  lr_actor:       1.5e-6        # [C3] vs v5: 5e-7 — 3x higher
+  lr_critic:      3.0e-6        # [C4] vs v5: 1e-6
+  max_grad_norm:  0.5           # [C8] vs v5: 0.3
+  n_epochs:       2             # [C6] vs v5: 1
+  batch_size:     512           # [C5] vs v5: 256
+  gamma:          0.99
+  gae_lambda:     0.97
+
+rollout:
+  capacity:       16384         # [C7] vs v5: 8192 — 2x more experience
+
+reward:
+  alpha:          1.0
+  beta:           0.05
+  gamma:          0.60
+  delta:          0.05
+  normalize:      true
+
+training:
+  total_steps:    150000        # [C11] vs v5: 100k — more budget
+  eval_every:     5000
+  eval_n_sequences: 511
+  save_every:     5000
+  log_every:      1000
+  early_stop_enabled:     true
+  early_stop_ma_window:   5
+  early_stop_patience:    15    # [C9] vs v5: 10
+  early_stop_min_steps:   50000 # [C10] vs v5: 30k
+  early_stop_min_delta:   0.0002
+  seed:           42
+  num_workers:    2
+
+dataset:
+  train:
+    - name:  'TrackingNet-train'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+  val:
+    - name:  'TrackingNet-test'
+      path:  '/stu_data2/Aziz/AdapTrack-RL/data/trackingnet'
+      max_sequences: 511
+
+logging:
+  log_dir:   '/stu_data2/Aziz/AdapTrack-RL/runs/trackingnet/adaptrack_rl_trackingnet_v7'
+  ckpt_dir:  '/stu_data2/Aziz/AdapTrack-RL/checkpoints/trackingnet/adaptrack_rl_trackingnet_v7'
+  use_wandb: false

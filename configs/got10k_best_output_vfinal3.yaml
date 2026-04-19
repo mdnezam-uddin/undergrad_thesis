@@ -1,0 +1,83 @@
+# configs/got10k_best_output_vfinal3.yaml
+#
+# STRUCTURAL CHANGES vs all previous runs:
+#   1. n_epochs=1 (single-pass PPO — eliminates over-optimization on stale buffer)
+#   2. feat_proj_lr=1e-5 (FIXED, not cosine-decayed — separate from actor LR)
+#   3. rollout_capacity=1024 (small buffer = always fresh, on-policy data)
+#   4. lr_actor=8e-6, lr_critic=2e-5 (1:2.5 ratio, fresh start values)
+#   5. clip_eps=0.15 (wider clip with n_epochs=1 is safe and allows more learning)
+#   6. Fresh start — no resume (reset all LR states cleanly)
+#   7. value_pretrain_steps=2000 (warm-start critic before actor updates begin)
+
+env:
+  search_size: 384
+  template_size: 192
+  context_ratio: 2.0
+  max_steps: 250
+  fail_threshold: 0.20
+  device: "cuda"
+
+model:
+  state_dim: 516
+  feat_dim: 512
+  hidden_dim: 256
+  num_heads: 8
+  max_delta: 0.05
+  temperature: 1.0
+  ostrack_ckpt: "backbone/OSTrack/output/checkpoints/train/ostrack/models/vitb_384_mae_ce_32x4_got10k_ep100/OSTrack_ep0100.pth.tar"
+
+ppo:
+  clip_eps: 0.15
+  vf_coef: 0.5
+  entropy_coef: 0.010
+  lr_actor: 8.0e-6
+  lr_critic: 2.0e-5
+  lr_feat_proj: 1.0e-5
+  max_grad_norm: 0.3
+  n_epochs: 1
+  batch_size: 128
+  gamma: 0.99
+  gae_lambda: 0.95
+
+rollout:
+  capacity: 1024
+
+reward:
+  alpha: 1.0
+  beta: 0.1
+  gamma: 0.3
+  delta: 0.05
+  normalize: true
+
+training:
+  total_steps: 60000
+  eval_every: 5000
+  eval_n_sequences: 60
+  save_every: 5000
+  log_every: 1000
+  warmup_steps: 0
+  value_pretrain_steps: 2000
+  lr_scheduler: "none"
+  early_stop_enabled: true
+  early_stop_ma_window: 5
+  early_stop_patience: 6
+  early_stop_min_steps: 25000
+  early_stop_min_delta: 0.0005
+  seed: 42
+  num_workers: 2
+
+dataset:
+  train:
+    - name: "GOT-10k-train"
+      path: "data/got10k/train"
+  val:
+    - name: "GOT-10k-val"
+      path: "data/got10k/val"
+      max_sequences: 180
+
+logging:
+  log_dir: "runs/stable/adaptrack_rl_got10k_best_output_vfinal3"
+  ckpt_dir: "checkpoints/stable/adaptrack_rl_got10k_best_output_vfinal3"
+  use_wandb: false
+  wandb_project: "AdapTrack-RL"
+  wandb_entity: "your_username"
